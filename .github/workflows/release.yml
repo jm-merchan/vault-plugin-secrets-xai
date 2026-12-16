@@ -1,9 +1,9 @@
 name: Release
 
-# Builds the Linux plugin binaries from `make linux-bins` when a version tag
-# is pushed. Generates a Syft SBOM and signs the binaries (and the SBOM) with
-# Cosign keyless via GitHub Actions OIDC. Then it creates a draft release with
-# those assets attached. Review the draft and publish it by hand.
+# Builds the Linux and macOS plugin binaries from `make release-bins` when a
+# version tag is pushed. Generates a Syft SBOM and signs the binaries (and the
+# SBOM) with Cosign keyless via GitHub Actions OIDC. Then it creates a draft
+# release with those assets attached. Review the draft and publish it by hand.
 # Tags with a hyphen, such as v0.0.2-rc1, become pre-releases.
 
 on:
@@ -39,14 +39,14 @@ jobs:
         run: make test
 
       - name: Build release binaries
-        run: make linux-bins
+        run: make release-bins
 
       - name: Generate SBOM with Syft
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          path: docker/dist
+          path: release
           format: spdx-json
-          output-file: sbom.spdx.json
+          output-file: release/sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
           dependency-snapshot: false
@@ -58,28 +58,11 @@ jobs:
         run: |
           set -euo pipefail
           plugin=vault-plugin-secrets-xai
-          for arch in amd64 arm64; do
-            bin="docker/dist/${arch}/${plugin}"
+          for file in release/"${plugin}"_{linux,darwin}_{amd64,arm64} release/sbom.spdx.json; do
             cosign sign-blob --yes --oidc-provider github-actions \
-              --bundle "${bin}.sigstore.json" \
-              "${bin}"
+              --bundle "${file}.sigstore.json" \
+              "${file}"
           done
-          cosign sign-blob --yes --oidc-provider github-actions \
-            --bundle sbom.spdx.json.sigstore.json \
-            sbom.spdx.json
-
-      - name: Stage release assets
-        run: |
-          set -euo pipefail
-          plugin=vault-plugin-secrets-xai
-          mkdir -p release
-          for arch in amd64 arm64; do
-            cp "docker/dist/${arch}/${plugin}" "release/${plugin}_linux_${arch}"
-            cp "docker/dist/${arch}/${plugin}.sha256" "release/${plugin}_linux_${arch}.sha256"
-            cp "docker/dist/${arch}/${plugin}.sigstore.json" "release/${plugin}_linux_${arch}.sigstore.json"
-          done
-          cp sbom.spdx.json release/sbom.spdx.json
-          cp sbom.spdx.json.sigstore.json release/sbom.spdx.json.sigstore.json
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
