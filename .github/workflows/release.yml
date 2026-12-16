@@ -1,17 +1,15 @@
 name: Release
 
 # Builds the Linux plugin binaries from `make linux-bins` when a version tag
-# is pushed or a GitHub Release is published. Generates a Syft SBOM and signs
-# the binaries (and the SBOM) with Cosign keyless via GitHub Actions OIDC.
-# A tag push uploads workflow artifacts. A published release also attaches
-# those assets to the release. This workflow does not create tags or releases.
+# is pushed. Generates a Syft SBOM and signs the binaries (and the SBOM) with
+# Cosign keyless via GitHub Actions OIDC. Then it creates a draft release with
+# those assets attached. Review the draft and publish it by hand.
+# Tags with a hyphen, such as v0.0.2-rc1, become pre-releases.
 
 on:
   push:
     tags:
       - "v*"
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -90,10 +88,27 @@ jobs:
           path: release/
           if-no-files-found: error
 
-      - name: Attach assets to the GitHub release
-        if: github.event_name == 'release'
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release upload "${GITHUB_REF_NAME}" release/* --clobber
+          tag="${GITHUB_REF_NAME}"
+          draft="$(gh release view "${tag}" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          case "${draft}" in
+            none)
+              flags=(--draft --verify-tag --generate-notes --title "${tag}")
+              if [[ "${tag}" == *-* ]]; then
+                flags+=(--prerelease)
+              fi
+              gh release create "${tag}" "${flags[@]}" release/*
+              ;;
+            true)
+              # A re-run of the same tag refreshes the draft.
+              gh release upload "${tag}" release/* --clobber
+              ;;
+            *)
+              echo "::error::Release ${tag} is already published. Its assets were not changed."
+              exit 1
+              ;;
+          esac

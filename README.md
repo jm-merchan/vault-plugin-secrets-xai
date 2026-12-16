@@ -44,6 +44,37 @@ The binary is written to `bin/vault-plugin-secrets-xai`.
 
 For PR workflow conventions and Cursor hooks, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Download and verify a release
+
+Releases after v0.0.1 include Linux binaries for amd64 and arm64, an SPDX SBOM, and a [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) signature bundle (`.sigstore.json`) for each of them. v0.0.1 is not signed.
+
+You need the GitHub CLI and Cosign 3. Set the release and the architecture, then download the files:
+
+```bash
+TAG=v0.0.2-rc1
+ARCH=amd64 # or arm64
+REPO=jm-merchan/vault-plugin-secrets-xai
+BIN="vault-plugin-secrets-xai_linux_${ARCH}"
+
+gh release download "$TAG" --repo "$REPO" --pattern "${BIN}*" --pattern "sbom.spdx.json*"
+```
+
+Check that the release workflow of this repository signed the binary and the SBOM for that tag:
+
+```bash
+for file in "$BIN" sbom.spdx.json; do
+  cosign verify-blob \
+    --bundle "${file}.sigstore.json" \
+    --certificate-identity "https://github.com/${REPO}/.github/workflows/release.yml@refs/tags/${TAG}" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+    "$file"
+done
+```
+
+Cosign prints `Verified OK` for each file. If it prints an error, do not use the file.
+
+The `.sha256` file is not signed, so verify the binary first. After that, you can use the checksum to register the plugin in Vault.
+
 ## Docker images
 
 `make docker` builds Vault **2.1.2** images for **linux/amd64** and **linux/arm64**. Each image already contains `/vault/plugins/vault-plugin-secrets-xai` built for that architecture, plus its checksum.
