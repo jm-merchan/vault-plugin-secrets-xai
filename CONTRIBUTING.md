@@ -12,3 +12,11 @@ This repo ships Cursor project hooks under `.cursor/` that:
 - inject current branch / open-PR context at session start
 - ask before force-push, hard reset, direct push to `main`, or `gh pr merge|close`
 - nudge a PR follow-up when the agent stops on a feature branch
+
+## Releases
+
+1. Push a version tag from an up-to-date `main`: `git tag v0.0.2 && git push origin v0.0.2`. A tag with a hyphen, such as `v0.0.2-rc1`, becomes a pre-release.
+2. The Release workflow builds and signs the files, then creates a draft release with them attached.
+3. Review the draft on GitHub and publish it.
+
+Do not create the release by hand first: if it is already published, the workflow stops and leaves it unchanged.
