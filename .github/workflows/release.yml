@@ -1,0 +1,99 @@
+name: Release
+
+# Builds the Linux plugin binaries from `make linux-bins` when a version tag
+# is pushed or a GitHub Release is published. Generates a Syft SBOM and signs
+# the binaries (and the SBOM) with Cosign keyless via GitHub Actions OIDC.
+# A tag push uploads workflow artifacts. A published release also attaches
+# those assets to the release. This workflow does not create tags or releases.
+
+on:
+  push:
+    tags:
+      - "v*"
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  binaries:
+    name: Build, SBOM, and sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: make test
+
+      - name: Build release binaries
+        run: make linux-bins
+
+      - name: Generate SBOM with Syft
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: docker/dist
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign release binaries and SBOM
+        run: |
+          set -euo pipefail
+          plugin=vault-plugin-secrets-xai
+          for arch in amd64 arm64; do
+            bin="docker/dist/${arch}/${plugin}"
+            cosign sign-blob --yes --oidc-provider github-actions \
+              --bundle "${bin}.sigstore.json" \
+              "${bin}"
+          done
+          cosign sign-blob --yes --oidc-provider github-actions \
+            --bundle sbom.spdx.json.sigstore.json \
+            sbom.spdx.json
+
+      - name: Stage release assets
+        run: |
+          set -euo pipefail
+          plugin=vault-plugin-secrets-xai
+          mkdir -p release
+          for arch in amd64 arm64; do
+            cp "docker/dist/${arch}/${plugin}" "release/${plugin}_linux_${arch}"
+            cp "docker/dist/${arch}/${plugin}.sha256" "release/${plugin}_linux_${arch}.sha256"
+            cp "docker/dist/${arch}/${plugin}.sigstore.json" "release/${plugin}_linux_${arch}.sigstore.json"
+          done
+          cp sbom.spdx.json release/sbom.spdx.json
+          cp sbom.spdx.json.sigstore.json release/sbom.spdx.json.sigstore.json
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.ref_name }}
+          path: release/
+          if-no-files-found: error
+
+      - name: Attach assets to the GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "${GITHUB_REF_NAME}" release/* --clobber
