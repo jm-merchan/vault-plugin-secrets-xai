@@ -6,8 +6,10 @@ VAULT_VERSION ?= 2.1.2
 CONTAINER_ENGINE ?= docker
 IMAGE_NAME ?= vault-xai
 DIST ?= docker/dist
+RELEASE_DIR ?= release
+RELEASE_PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build test test-integration clean linux-bins docker docker-community docker-enterprise
+.PHONY: build test test-integration clean linux-bins release-bins docker docker-community docker-enterprise
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -o $(BIN_DIR)/$(PLUGIN_NAME) ./cmd/$(PLUGIN_NAME)
@@ -27,6 +29,17 @@ linux-bins:
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -o $(DIST)/arm64/$(PLUGIN_NAME) ./cmd/$(PLUGIN_NAME)
 	shasum -a 256 $(DIST)/amd64/$(PLUGIN_NAME) | awk '{print $$1}' > $(DIST)/amd64/$(PLUGIN_NAME).sha256
 	shasum -a 256 $(DIST)/arm64/$(PLUGIN_NAME) | awk '{print $$1}' > $(DIST)/arm64/$(PLUGIN_NAME).sha256
+
+# Release binaries for Linux and macOS, named <plugin>_<os>_<arch>.
+release-bins:
+	mkdir -p $(RELEASE_DIR)
+	@set -e; for platform in $(RELEASE_PLATFORMS); do \
+		os=$${platform%/*}; arch=$${platform#*/}; \
+		out="$(RELEASE_DIR)/$(PLUGIN_NAME)_$${os}_$${arch}"; \
+		echo "Building $${out}"; \
+		CGO_ENABLED=0 GOOS=$${os} GOARCH=$${arch} $(GO) build -trimpath -o "$${out}" ./cmd/$(PLUGIN_NAME); \
+		shasum -a 256 "$${out}" | awk '{print $$1}' > "$${out}.sha256"; \
+	done
 
 docker: docker-community docker-enterprise
 

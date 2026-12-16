@@ -46,15 +46,16 @@ For PR workflow conventions and Cursor hooks, see [CONTRIBUTING.md](CONTRIBUTING
 
 ## Download and verify a release
 
-Releases after v0.0.1 include Linux binaries for amd64 and arm64, an SPDX SBOM, and a [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) signature bundle (`.sigstore.json`) for each of them. v0.0.1 is not signed.
+Releases after v0.0.1 include Linux and macOS binaries for amd64 and arm64, an SPDX SBOM, and a [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) signature bundle (`.sigstore.json`) for each of them. v0.0.1 is not signed.
 
-You need the GitHub CLI and Cosign 3. Set the release and the architecture, then download the files:
+You need the GitHub CLI and Cosign 3. Set the release, the operating system and the architecture, then download the files:
 
 ```bash
-TAG=v0.0.2-rc1
+TAG=v0.0.2
+OS=linux   # or darwin for macOS
 ARCH=amd64 # or arm64
 REPO=jm-merchan/vault-plugin-secrets-xai
-BIN="vault-plugin-secrets-xai_linux_${ARCH}"
+BIN="vault-plugin-secrets-xai_${OS}_${ARCH}"
 
 gh release download "$TAG" --repo "$REPO" --pattern "${BIN}*" --pattern "sbom.spdx.json*"
 ```
