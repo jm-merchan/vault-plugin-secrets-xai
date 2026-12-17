@@ -179,7 +179,7 @@ Key                Value
 ---                -----
 lease_id           xai/creds/lumen/...
 lease_duration     1h
-lease_renewable    true
+lease_renewable    false
 api_key            xai-...
 api_key_id         ...
 name               vault-lumen-abcd1234
@@ -204,7 +204,7 @@ When the lease expires or is revoked, the plugin calls `DELETE /auth/api-keys/{a
 | Field | Default | Description |
 | --- | --- | --- |
 | `name_template` | `vault-{{.RoleName}}-{{.RandomSuffix}}` | Name of the key in xAI |
-| `acls` | `api-key:model:*`, `api-key:endpoint:*` | Model and endpoint permissions |
+| `acls` | `api-key:model:*`, `api-key:endpoint:*` | Model and endpoint permissions, as a comma-separated string or a list. If xAI creates the key without any of them, the plugin deletes the key and returns an error |
 | `ttl` | `1h` | Lease TTL |
 | `max_ttl` | `24h` | Maximum TTL |
 | `qps` / `qpm` / `tpm` | unset | Management API rate limits |

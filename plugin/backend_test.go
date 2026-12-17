@@ -4,6 +4,7 @@ package xaisecrets
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -192,6 +193,44 @@ func TestDynamicCredsIssueAndRevoke(t *testing.T) {
 	defer mock.mu.Unlock()
 	if len(mock.deleted) != 1 || mock.deleted[0] != apiKeyID {
 		t.Fatalf("deleted = %v, want %s", mock.deleted, apiKeyID)
+	}
+}
+
+func TestRoleACLFormats(t *testing.T) {
+	want := []string{"api-key:model:*", "api-key:endpoint:chat"}
+	tests := map[string]struct {
+		acls interface{}
+		want []string
+	}{
+		"comma-separated":             {"api-key:model:*,api-key:endpoint:chat", want},
+		"comma-separated with spaces": {"api-key:model:*, api-key:endpoint:chat", want},
+		"list":                        {[]interface{}{"api-key:model:*", "api-key:endpoint:chat"}, want},
+		"single value":                {"api-key:model:*", []string{"api-key:model:*"}},
+		"empty uses the defaults":     {"", defaultACLs},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			b, storage := testBackend(t)
+			resp, err := b.HandleRequest(context.Background(), &logical.Request{
+				Operation: logical.CreateOperation,
+				Path:      "roles/lumen",
+				Storage:   storage,
+				Data:      map[string]interface{}{"acls": tc.acls},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp != nil && resp.IsError() {
+				t.Fatal(resp.Error())
+			}
+			role, err := b.getRole(context.Background(), storage, "lumen")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(role.ACLs, tc.want) {
+				t.Fatalf("acls = %q, want %q", role.ACLs, tc.want)
+			}
+		})
 	}
 }
 

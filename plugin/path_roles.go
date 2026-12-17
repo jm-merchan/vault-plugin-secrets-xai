@@ -40,8 +40,8 @@ func (b *backend) pathRoles() []*framework.Path {
 					Default:     defaultNameTemplate,
 				},
 				"acls": {
-					Type:        framework.TypeStringSlice,
-					Description: "xAI API key ACLs (model and endpoint permissions).",
+					Type:        framework.TypeCommaStringSlice,
+					Description: "xAI API key ACLs (model and endpoint permissions), as a comma-separated string or a list.",
 				},
 				"ttl": {
 					Type:        framework.TypeDurationSecond,
