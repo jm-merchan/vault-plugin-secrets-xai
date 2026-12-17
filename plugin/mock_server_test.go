@@ -22,6 +22,9 @@ type mockXAI struct {
 	propagated     map[string]bool
 	validationTeam string
 	validationID   string
+	dropACLs       bool // xAI drops ACLs it does not recognise
+	dropSecret     bool
+	failDelete     bool
 }
 
 func newMockXAI(managementKey, teamID string) *mockXAI {
@@ -105,6 +108,12 @@ func (m *mockXAI) handleCreate(w http.ResponseWriter, r *http.Request) {
 		"disabled":       false,
 		"aclStrings":     parsed["aclStrings"],
 	}
+	if m.dropACLs {
+		record["aclStrings"] = []string{}
+	}
+	if m.dropSecret {
+		delete(record, "apiKey")
+	}
 	m.keys[id] = record
 	m.propagated[id] = true
 	writeJSON(w, http.StatusOK, record)
@@ -130,6 +139,10 @@ func (m *mockXAI) handleDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("apiKeyId")
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.failDelete {
+		http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
 	if _, exists := m.keys[id]; !exists {
 		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
 		return

@@ -22,6 +22,7 @@ const (
 	defaultHTTPTimeout     = 30 * time.Second
 	defaultPropagationWait = 10 * time.Second
 	defaultPropagationPoll = 250 * time.Millisecond
+	defaultCleanupTimeout  = 10 * time.Second
 	maxErrorBody           = 2048
 	userAgent              = "vault-plugin-secrets-xai"
 )
@@ -155,7 +156,8 @@ func (c *Client) Validate(ctx context.Context) (*ManagementKeyInfo, error) {
 	}, nil
 }
 
-// CreateAPIKey mints an inference API key on the configured team.
+// CreateAPIKey mints an inference API key on the configured team. If xAI creates
+// a key that cannot be used, the key is deleted before the error is returned.
 func (c *Client) CreateAPIKey(ctx context.Context, in CreateAPIKeyRequest) (*APIKey, error) {
 	if c.teamID == "" {
 		return nil, errors.New("team_id is not configured")
@@ -182,10 +184,10 @@ func (c *Client) CreateAPIKey(ctx context.Context, in CreateAPIKeyRequest) (*API
 		return nil, err
 	}
 	if resp.APIKey == "" || resp.APIKeyID == "" {
-		return nil, errors.New("create API key response missing apiKey or apiKeyId")
+		return nil, c.discardAPIKey(ctx, resp.APIKeyID, errors.New("create API key response missing apiKey or apiKeyId"))
 	}
 	if len(in.ACLs) > 0 && len(resp.ACLStrings) == 0 && len(resp.ACLs) == 0 {
-		return nil, fmt.Errorf("xAI created API key %s without the requested ACLs", resp.APIKeyID)
+		return nil, c.discardAPIKey(ctx, resp.APIKeyID, fmt.Errorf("xAI created API key %s without the requested ACLs", resp.APIKeyID))
 	}
 	return &APIKey{
 		APIKey:         resp.APIKey,
@@ -194,6 +196,21 @@ func (c *Client) CreateAPIKey(ctx context.Context, in CreateAPIKeyRequest) (*API
 		RedactedAPIKey: resp.RedactedAPIKey,
 		TeamID:         resp.TeamID,
 	}, nil
+}
+
+// discardAPIKey deletes a key that was created but will not be returned, and
+// returns cause. Such a key never gets a lease, so Vault would not revoke it.
+func (c *Client) discardAPIKey(ctx context.Context, apiKeyID string, cause error) error {
+	if apiKeyID == "" {
+		return cause
+	}
+	// Clean up even if the caller has already gone away.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultCleanupTimeout)
+	defer cancel()
+	if err := c.DeleteAPIKey(ctx, apiKeyID); err != nil {
+		return fmt.Errorf("%w; deleting it also failed, so delete API key %s in the xAI console: %w", cause, apiKeyID, err)
+	}
+	return cause
 }
 
 // DeleteAPIKey permanently deletes an inference API key. A missing key is not an error.
