@@ -78,6 +78,23 @@ The `.sha256` file is not signed, so verify the binary first. After that, you ca
 
 ## Docker images
 
+### Published images
+
+Images with Vault and the plugin are on Docker Hub as [`josemerchan/vault-xai`](https://hub.docker.com/r/josemerchan/vault-xai/tags), for **linux/amd64** and **linux/arm64**:
+
+| Edition | Image | Vault | Plugin |
+| --- | --- | --- | --- |
+| Community | `josemerchan/vault-xai:2.2.2-xai0.0.3` | 2.2.2 | v0.0.3 |
+| Enterprise | `josemerchan/vault-xai:2.2.2-ent-xai0.0.3` | 2.2.2+ent | v0.0.3 |
+
+The tag gives the Vault version, then the plugin version. The plugin in these images is the signed binary from the GitHub release, so `/vault/plugins/vault-plugin-secrets-xai.sha256` matches the `.sha256` file of that release.
+
+Tags without a plugin version (`2.1.2`, `2.2.0` and their `-ent` variants) contain an earlier build of the plugin, without the fixes in v0.0.3. They stay as they are, because Vault checks the SHA-256 of a registered plugin. To move to a newer image, register the plugin again with the new checksum.
+
+To use a published image, replace `vault-xai:2.1.2` with its name in the commands under [Dev server](#dev-server) and [Kubernetes](#kubernetes).
+
+### Build the images
+
 `make docker` builds Vault **2.1.2** images for **linux/amd64** and **linux/arm64**. Each image already contains `/vault/plugins/vault-plugin-secrets-xai` built for that architecture, plus its checksum.
 
 | Edition | amd64 | arm64 | Manifest |
